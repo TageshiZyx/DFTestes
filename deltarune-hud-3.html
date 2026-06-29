@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deltarune HUD</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0a; color: #fff;
+    font-family: 'Press Start 2P', monospace;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  }
+
+  /* ══ LOBBY SCREEN ══ */
+  #lobby {
+    width: 100%; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+    background-image:
+      linear-gradient(rgba(180,0,255,0.25) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180,0,255,0.25) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  #lobby-box {
+    background: #0d0d0d; border: 3px solid #c000e0;
+    padding: 32px 36px; display: flex; flex-direction: column; gap: 18px;
+    min-width: 380px;
+  }
+  #lobby-box h1 { font-size: 13px; color: #c000e0; letter-spacing: 2px; text-align: center; }
+  #lobby-box h2 { font-size: 8px; color: #888; text-align: center; margin-top: -10px; }
+  .lobby-section { display: flex; flex-direction: column; gap: 8px; }
+  .lobby-label { font-size: 7px; color: #aaa; }
+  .lobby-input {
+    background: #1a1a1a; border: 2px solid #444; color: #fff;
+    font-family: 'Press Start 2P', monospace; font-size: 8px;
+    padding: 8px 10px; outline: none; width: 100%;
+  }
+  .lobby-input:focus { border-color: #c000e0; }
+  .lobby-btn {
+    background: #1a0028; border: 2px solid #c000e0; color: #c000e0;
+    font-family: 'Press Start 2P', monospace; font-size: 8px;
+    padding: 10px; cursor: pointer; text-align: center; width: 100%;
+    transition: background 0.1s;
+  }
+  .lobby-btn:hover { background: #2a0040; }
+  .lobby-btn.gold { border-color: #c8a800; color: #c8a800; background: #1a1200; }
+  .lobby-btn.gold:hover { background: #2a2000; }
+  .lobby-divider { border: none; border-top: 1px solid #333; }
+  .lobby-error { font-size: 6px; color: #ff4444; display: none; }
+  .role-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .role-btn {
+    background: #111; border: 2px solid #444; color: #888;
+    font-family: 'Press Start 2P', monospace; font-size: 6px;
+    padding: 8px 4px; cursor: pointer; text-align: center;
+    transition: all 0.1s; line-height: 1.8;
+  }
+  .role-btn.selected { border-color: #c000e0; color: #fff; background: #1a0028; }
+  .role-btn.player-role.selected { border-color: #c8a800; color: #c8a800; background: #1a1200; }
+
+  /* ══ STATUS BAR ══ */
+  #status-bar {
+    width: 960px; background: #0d0d0d; border-bottom: 2px solid #333;
+    padding: 6px 14px; display: flex; align-items: center; gap: 14px;
+    display: none;
+  }
+  #status-role { font-size: 7px; }
+  #status-room { font-size: 6px; color: #666; }
+  #status-sync { font-size: 6px; color: #555; margin-left: auto; }
+  .role-badge {
+    font-size: 6px; padding: 3px 7px; border: 1px solid;
+    display: inline-block;
+  }
+  .badge-master  { color: #c000e0; border-color: #c000e0; }
+  .badge-player  { color: #c8a800; border-color: #c8a800; }
+  .badge-viewer  { color: #555;    border-color: #555; }
+
+  /* ══ HUD ══ */
+  #hud {
+    position: relative; width: 960px; height: 540px;
+    background: #000; overflow: hidden; flex-shrink: 0; display: none;
+  }
+  #hud::before {
+    content: ''; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(180,0,255,0.35) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180,0,255,0.35) 1px, transparent 1px);
+    background-size: 48px 48px; pointer-events: none; z-index: 0;
+  }
+
+  /* TP BAR */
+  #tp-section {
+    position: absolute; left: 22px; top: 14px; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    user-select: none;
+  }
+  #tp-label   { font-size: 12px; color: #fff; text-shadow: 2px 2px 0 #000; }
+  #tp-percent { font-size: 10px; color: #fff; text-shadow: 2px 2px 0 #000; }
+  #tp-bar-outer {
+    width: 38px; height: 390px; border: 3px solid #fff;
+    position: relative; overflow: hidden; background: #5a0000; flex-shrink: 0;
+  }
+  #tp-bar-outer.can-edit { cursor: ns-resize; }
+  #tp-bar-fill {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    transition: height 0.05s linear, background-color 0.1s linear;
+  }
+
+  /* BATTLE BOX */
+  #battle-box {
+    position: absolute; left: 220px; top: 16px;
+    width: 590px; height: 410px; border: 3px solid #c000e0;
+    background: #000; z-index: 2; display: flex;
+    align-items: center; justify-content: center; overflow: hidden;
+  }
+  #battle-box.can-edit { cursor: pointer; }
+  #battle-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: none; }
+  #battle-box-hint { font-size: 8px; color: #555; text-align: center; line-height: 2; pointer-events: none; }
+
+  /* PARTY CARDS */
+  #party {
+    position: absolute; bottom: 10px; left: 110px;
+    display: flex; gap: 14px; z-index: 2;
+  }
+  .party-card { display: flex; align-items: stretch; }
+  .party-sprite {
+    width: 76px; height: 76px; background: #111;
+    border: 3px solid var(--card-color, #c8a800); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative;
+  }
+  .party-sprite.can-edit { cursor: pointer; }
+  .party-sprite img { max-width: 100%; max-height: 100%; object-fit: contain; display: none; }
+  .party-sprite-hint { font-size: 5px; color: #555; text-align: center; }
+  .party-info {
+    border: 3px solid var(--card-color, #c8a800); border-left: none;
+    background: #000; padding: 5px 8px; min-width: 155px;
+    display: flex; flex-direction: column; gap: 3px; justify-content: center;
+  }
+  .party-name { font-size: 9px; color: #fff; text-shadow: 1px 1px 0 #000; margin-bottom: 3px; }
+  .stat-row { display: flex; align-items: center; gap: 5px; }
+  .stat-label { font-size: 7px; color: #fff; width: 42px; text-shadow: 1px 1px 0 #000; }
+  .stat-bar-bg {
+    flex: 1; height: 14px; background: #3a0000;
+    position: relative; overflow: hidden;
+  }
+  .stat-bar-bg.can-edit { cursor: ew-resize; }
+  .stat-bar-fill { position: absolute; top: 0; left: 0; bottom: 0; transition: width 0.1s steps(6); }
+  .hope-fill { background: #e87820 !important; }
+  .stat-val {
+    font-size: 6px; color: #fff; position: absolute; right: 3px; top: 50%;
+    transform: translateY(-50%); text-shadow: 1px 1px 0 #000;
+    white-space: nowrap; pointer-events: none;
+  }
+
+  /* locked overlay on card */
+  .card-locked-overlay {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.55);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 5px; color: #666; pointer-events: none; z-index: 5;
+  }
+
+  @keyframes hit-flash {
+    0%   { filter: brightness(3) saturate(0); }
+    25%  { filter: brightness(1) saturate(1); }
+    50%  { filter: brightness(3) saturate(0); }
+    75%  { filter: brightness(1) saturate(1); }
+    100% { filter: brightness(1) saturate(1); }
+  }
+  .hit-anim { animation: hit-flash 0.35s steps(1) forwards !important; }
+  @keyframes card-shake {
+    0%   { transform: translateX(0); }
+    20%  { transform: translateX(-5px); }
+    40%  { transform: translateX(5px); }
+    60%  { transform: translateX(-4px); }
+    80%  { transform: translateX(4px); }
+    100% { transform: translateX(0); }
+  }
+  .shake-anim { animation: card-shake 0.35s steps(2) forwards; }
+
+  /* ══ EDITOR PANEL ══ */
+  #editor {
+    width: 960px; background: #111; border-top: 3px solid #c000e0;
+    padding: 18px 22px; display: none;
+    grid-template-columns: 160px 1fr 1fr; gap: 20px;
+  }
+  #editor.visible { display: grid; }
+  .editor-section { display: flex; flex-direction: column; gap: 8px; }
+  .editor-title {
+    font-size: 8px; color: #c000e0; letter-spacing: 2px;
+    border-bottom: 1px solid #333; padding-bottom: 5px; margin-bottom: 2px;
+  }
+  label { font-size: 7px; color: #aaa; display: flex; flex-direction: column; gap: 3px; }
+  input[type=range] { accent-color: #e87820; width: 100%; }
+  input[type=text], input[type=number] {
+    background: #1a1a1a; border: 2px solid #444; color: #fff;
+    font-family: 'Press Start 2P', monospace; font-size: 7px;
+    padding: 4px 6px; outline: none; width: 100%;
+  }
+  input[type=text]:focus, input[type=number]:focus { border-color: #c000e0; }
+  input[type=color] { width: 100%; height: 28px; border: 2px solid #444; background: #1a1a1a; cursor: pointer; padding: 2px; }
+  .upload-btn {
+    background: #1a1a1a; border: 2px solid #c8a800; color: #c8a800;
+    font-family: 'Press Start 2P', monospace; font-size: 7px;
+    padding: 6px 8px; cursor: pointer; text-align: center;
+  }
+  .upload-btn:hover { background: #2a2200; }
+  .tab-row { display: flex; gap: 6px; margin-bottom: 2px; flex-wrap: wrap; }
+  .tab-btn {
+    background: #1a1a1a; border: 2px solid #444; color: #aaa;
+    font-family: 'Press Start 2P', monospace; font-size: 6px; padding: 4px 8px; cursor: pointer;
+  }
+  .tab-btn.active { border-color: #c000e0; color: #fff; background: #200020; }
+  .player-editor { display: none; }
+  .player-editor.active { display: flex; flex-direction: column; gap: 7px; }
+  input[type=file] { display: none; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .hint { font-size: 5px; color: #555; margin-top: 1px; }
+  .val-display { color: #fff; float: right; }
+
+  /* permission toggle */
+  .perm-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #1a1a1a; border: 1px solid #333; padding: 5px 8px;
+  }
+  .perm-label { font-size: 6px; color: #aaa; }
+  .perm-toggle {
+    background: #2a0000; border: 2px solid #660000; color: #ff6666;
+    font-family: 'Press Start 2P', monospace; font-size: 5px;
+    padding: 3px 7px; cursor: pointer;
+  }
+  .perm-toggle.on { background: #002a00; border-color: #006600; color: #66ff66; }
+
+  /* player-only editor (simplified) */
+  #player-own-editor {
+    width: 960px; background: #111; border-top: 3px solid #c8a800;
+    padding: 18px 22px; display: none; flex-direction: column; gap: 10px;
+  }
+  #player-own-editor.visible { display: flex; }
+  #player-own-editor .editor-title { color: #c8a800; }
+
+  .locked-msg { font-size: 7px; color: #555; text-align: center; padding: 14px; }
+</style>
+</head>
+<body>
+
+<!-- ══ LOBBY ══ -->
+<div id="lobby">
+  <div id="lobby-box">
+    <h1>◆ DELTARUNE HUD ◆</h1>
+    <h2>SALA MULTIJOGADOR</h2>
+
+    <div class="lobby-section">
+      <div class="lobby-label">CÓDIGO DA SALA</div>
+      <input class="lobby-input" id="room-input" placeholder="ex: BATALHA01" maxlength="20" style="text-transform:uppercase">
+    </div>
+
+    <div class="lobby-section">
+      <div class="lobby-label">SEU PAPEL</div>
+      <div class="role-row">
+        <div class="role-btn" id="role-master" onclick="selectRole('master')">👑<br>MESTRE</div>
+        <div class="role-btn player-role" id="role-player" onclick="selectRole('player')">🎮<br>JOGADOR</div>
+        <div class="role-btn" id="role-viewer" onclick="selectRole('viewer')">👁<br>ESPECTADOR</div>
+      </div>
+    </div>
+
+    <!-- Master password -->
+    <div id="master-section" class="lobby-section" style="display:none">
+      <div class="lobby-label">SENHA DO MESTRE</div>
+      <input class="lobby-input" id="master-pw" type="password" placeholder="senha secreta">
+      <div class="lobby-error" id="pw-error">Senha incorreta ou sala já tem mestre</div>
+    </div>
+
+    <!-- Player slot -->
+    <div id="player-section" class="lobby-section" style="display:none">
+      <div class="lobby-label">SEU SLOT (P1 / P2 / P3)</div>
+      <div class="role-row">
+        <div class="role-btn player-role" id="slot-0" onclick="selectSlot(0)">P1</div>
+        <div class="role-btn player-role" id="slot-1" onclick="selectSlot(1)">P2</div>
+        <div class="role-btn player-role" id="slot-2" onclick="selectSlot(2)">P3</div>
+      </div>
+      <div class="lobby-error" id="slot-error">Slot já ocupado ou sem permissão</div>
+    </div>
+
+    <hr class="lobby-divider">
+    <div class="lobby-btn" onclick="enterRoom()">▶ ENTRAR</div>
+  </div>
+</div>
+
+<!-- ══ STATUS BAR ══ -->
+<div id="status-bar">
+  <span id="status-role"></span>
+  <span id="status-room"></span>
+  <span id="status-sync">⟳ sincronizando...</span>
+</div>
+
+<!-- ══ HUD ══ -->
+<div id="hud">
+  <div id="tp-section">
+    <div id="tp-label">TP</div>
+    <div id="tp-percent">100%</div>
+    <div id="tp-bar-outer">
+      <div id="tp-bar-fill"></div>
+    </div>
+  </div>
+
+  <div id="battle-box">
+    <img id="battle-img" alt="battle">
+    <div id="battle-box-hint">CLIQUE PARA<br>CARREGAR<br>IMAGEM</div>
+  </div>
+  <input type="file" id="battle-upload" accept="image/*">
+
+  <div id="party"></div>
+</div>
+
+<!-- ══ MASTER EDITOR ══ -->
+<div id="editor">
+  <div class="editor-section">
+    <div class="editor-title">▶ TP</div>
+    <label>TP (%) <span class="val-display" id="tp-val-disp">100</span>
+      <input type="range" id="tp-slider" min="0" max="100" value="100">
+    </label>
+    <div class="hint">Ou arraste a barra no HUD</div>
+  </div>
+
+  <div class="editor-section">
+    <div class="editor-title">▶ BATALHA</div>
+    <div class="upload-btn" onclick="document.getElementById('battle-upload').click()">📁 IMAGEM CENTRAL</div>
+    <hr class="lobby-divider" style="margin:4px 0">
+    <div class="editor-title" style="margin-top:4px">▶ PERMISSÕES</div>
+    <div id="perm-list"></div>
+  </div>
+
+  <div class="editor-section">
+    <div class="editor-title">▶ JOGADORES</div>
+    <div class="tab-row" id="player-tabs"></div>
+    <div id="player-editors"></div>
+  </div>
+</div>
+
+<!-- ══ PLAYER OWN EDITOR ══ -->
+<div id="player-own-editor">
+  <div class="editor-title" id="player-own-title">▶ SEU CARD (P?)</div>
+  <div id="player-own-content">
+    <div class="locked-msg">⚠ O MESTRE AINDA NÃO DEU PERMISSÃO</div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STORAGE HELPERS (shared = sala)
+// ═══════════════════════════════════════════
+const ST = window.storage;
+
+async function sget(key) {
+  try { const r = await ST.get(key, true); return r ? JSON.parse(r.value) : null; }
+  catch { return null; }
+}
+async function sset(key, val) {
+  try { await ST.set(key, JSON.stringify(val), true); } catch {}
+}
+async function sdel(key) {
+  try { await ST.delete(key, true); } catch {}
+}
+
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let ROOM = '';
+let ROLE = '';       // 'master' | 'player' | 'viewer'
+let MY_SLOT = -1;    // 0/1/2 if player
+let MASTER_PW = '';
+let selectedRole = '';
+let selectedSlot = -1;
+let activeTab = 0;
+
+const DEFAULT_PLAYERS = () => [
+  { name:'NOME', hp:0, hpMax:0, hope:0, hopeMax:0, color:'#c8a800' },
+  { name:'NOME', hp:0, hpMax:0, hope:0, hopeMax:0, color:'#c8a800' },
+  { name:'NOME', hp:0, hpMax:0, hope:0, hopeMax:0, color:'#c8a800' },
+];
+
+// local mirror of shared state
+let STATE = {
+  tp: 100,
+  players: DEFAULT_PLAYERS(),
+  permissions: [false, false, false], // per slot: can player edit own card?
+  slots: [-1, -1, -1],               // which session IDs occupy slots (we just use timestamps as IDs)
+};
+
+// local session id (random, ephemeral)
+const SESSION_ID = Date.now() + Math.random().toString(36).slice(2);
+
+// ═══════════════════════════════════════════
+//  LOBBY
+// ═══════════════════════════════════════════
+function selectRole(r) {
+  selectedRole = r;
+  ['master','player','viewer'].forEach(x => document.getElementById('role-'+x).classList.toggle('selected', x===r));
+  document.getElementById('master-section').style.display = r==='master' ? 'flex' : 'none';
+  document.getElementById('player-section').style.display = r==='player' ? 'flex' : 'none';
+}
+function selectSlot(s) {
+  selectedSlot = s;
+  [0,1,2].forEach(x => document.getElementById('slot-'+x).classList.toggle('selected', x===s));
+}
+
+async function enterRoom() {
+  const roomRaw = document.getElementById('room-input').value.trim().toUpperCase();
+  if (!roomRaw) { alert('Digite o código da sala!'); return; }
+  if (!selectedRole) { alert('Escolha seu papel!'); return; }
+  if (selectedRole === 'player' && selectedSlot < 0) { alert('Escolha seu slot!'); return; }
+
+  ROOM = roomRaw;
+  ROLE = selectedRole;
+  MY_SLOT = selectedSlot;
+
+  // load or init room state
+  const existing = await sget(`room:${ROOM}:state`);
+  if (existing) {
+    STATE = existing;
+  } else {
+    STATE = { tp:100, players:DEFAULT_PLAYERS(), permissions:[false,false,false], slots:[null,null,null] };
+    await sset(`room:${ROOM}:state`, STATE);
+  }
+
+  if (ROLE === 'master') {
+    const pw = document.getElementById('master-pw').value;
+    const storedPw = await sget(`room:${ROOM}:masterpw`);
+    if (storedPw === null) {
+      // first master — set password
+      if (!pw) { alert('Digite uma senha para o mestre!'); return; }
+      MASTER_PW = pw;
+      await sset(`room:${ROOM}:masterpw`, pw);
+    } else {
+      if (pw !== storedPw) {
+        document.getElementById('pw-error').style.display = 'block';
+        return;
+      }
+      MASTER_PW = pw;
+    }
+  }
+
+  if (ROLE === 'player') {
+    // check slot free or already ours
+    const slotOwner = STATE.slots[MY_SLOT];
+    if (slotOwner && slotOwner !== SESSION_ID) {
+      document.getElementById('slot-error').style.display = 'block';
+      return;
+    }
+    STATE.slots[MY_SLOT] = SESSION_ID;
+    await sset(`room:${ROOM}:state`, STATE);
+  }
+
+  launchHUD();
+}
+
+// ═══════════════════════════════════════════
+//  HUD LAUNCH
+// ═══════════════════════════════════════════
+function launchHUD() {
+  document.getElementById('lobby').style.display = 'none';
+  document.getElementById('status-bar').style.display = 'flex';
+  document.getElementById('hud').style.display = 'block';
+
+  // status bar
+  const badges = { master:'badge-master', player:'badge-player', viewer:'badge-viewer' };
+  const labels = { master:'👑 MESTRE', player:`🎮 JOGADOR (P${MY_SLOT+1})`, viewer:'👁 ESPECTADOR' };
+  document.getElementById('status-role').innerHTML =
+    `<span class="role-badge ${badges[ROLE]}">${labels[ROLE]}</span>`;
+  document.getElementById('status-room').textContent = `SALA: ${ROOM}`;
+
+  // show editor panels
+  if (ROLE === 'master') {
+    document.getElementById('editor').classList.add('visible');
+    buildPlayerEditors();
+    buildPermList();
+  }
+  if (ROLE === 'player') {
+    document.getElementById('player-own-editor').classList.add('visible');
+    document.getElementById('player-own-title').textContent = `▶ SEU CARD (P${MY_SLOT+1})`;
+  }
+
+  // set interactivity
+  applyInteractivity();
+  buildParty();
+  renderState();
+  startSync();
+}
+
+function canEditGlobal() { return ROLE === 'master'; }
+function canEditSlot(i)  { return ROLE === 'master' || (ROLE === 'player' && MY_SLOT === i && STATE.permissions[i]); }
+
+function applyInteractivity() {
+  // TP
+  const tpo = document.getElementById('tp-bar-outer');
+  tpo.classList.toggle('can-edit', canEditGlobal());
+  if (canEditGlobal()) {
+    tpo.addEventListener('mousedown', e => { e.preventDefault(); isDraggingTP=true; handleTPDrag(e); });
+  }
+
+  // Battle box
+  const bb = document.getElementById('battle-box');
+  bb.classList.toggle('can-edit', canEditGlobal());
+  if (canEditGlobal()) {
+    bb.onclick = () => document.getElementById('battle-upload').click();
+  }
+}
+
+// ═══════════════════════════════════════════
+//  TP
+// ═══════════════════════════════════════════
+let isDraggingTP = false;
+const TPO    = document.getElementById('tp-bar-outer');
+const TPFILL = document.getElementById('tp-bar-fill');
+
+function tpColor(pct) {
+  const t = pct / 100;
+  return `rgb(${Math.round(232+(255-232)*t)},${Math.round(120+(232-120)*t)},${Math.round(32+(77-32)*t)})`;
+}
+function setTP(pct, push=false) {
+  STATE.tp = Math.max(0, Math.min(100, Math.round(pct)));
+  TPFILL.style.height = STATE.tp + '%';
+  TPFILL.style.backgroundColor = tpColor(STATE.tp);
+  document.getElementById('tp-percent').textContent = STATE.tp + '%';
+  document.getElementById('tp-val-disp').textContent = STATE.tp;
+  document.getElementById('tp-slider').value = STATE.tp;
+  if (push) pushState();
+}
+
+window.addEventListener('mousemove', e => { if (isDraggingTP) handleTPDrag(e); });
+window.addEventListener('mouseup',   () => { isDraggingTP = false; });
+function handleTPDrag(e) {
+  if (!canEditGlobal()) return;
+  const rect = TPO.getBoundingClientRect();
+  setTP((1 - (e.clientY - rect.top) / rect.height) * 100, true);
+}
+document.getElementById('tp-slider').addEventListener('input', e => { if (canEditGlobal()) setTP(+e.target.value, true); });
+
+// ═══════════════════════════════════════════
+//  BATTLE IMAGE (master only, base64)
+// ═══════════════════════════════════════════
+document.getElementById('battle-upload').addEventListener('change', async e => {
+  if (!canEditGlobal()) return;
+  const file = e.target.files[0]; if (!file) return;
+  const b64 = await toBase64(file);
+  STATE.battleImg = b64;
+  showBattleImg(b64);
+  pushState();
+});
+
+function toBase64(file) {
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.readAsDataURL(file);
+  });
+}
+function showBattleImg(src) {
+  const img = document.getElementById('battle-img');
+  if (src) { img.src = src; img.style.display = 'block'; document.getElementById('battle-box-hint').style.display = 'none'; }
+  else      { img.style.display = 'none';                document.getElementById('battle-box-hint').style.display = ''; }
+}
+
+// ═══════════════════════════════════════════
+//  PARTY CARDS
+// ═══════════════════════════════════════════
+function hpPct(i)   { const p=STATE.players[i]; return p.hpMax   ? Math.min(100,(p.hp/p.hpMax)*100)   : 0; }
+function hopePct(i) { const p=STATE.players[i]; return p.hopeMax ? Math.min(100,(p.hope/p.hopeMax)*100): 0; }
+
+function buildParty() {
+  const party = document.getElementById('party');
+  party.innerHTML = '';
+  STATE.players.forEach((p, i) => {
+    const card = document.createElement('div');
+    card.className = 'party-card'; card.id = `card-${i}`;
+    card.style.setProperty('--card-color', p.color);
+    card.innerHTML = `
+      <div class="party-sprite" id="sprite-box-${i}">
+        <img id="sprite-img-${i}" alt="">
+        <div class="party-sprite-hint" id="sprite-hint-${i}">IMG</div>
+      </div>
+      <div class="party-info" id="info-${i}">
+        <div class="party-name" id="card-name-${i}">${p.name}</div>
+        <div class="stat-row">
+          <div class="stat-label">HP:</div>
+          <div class="stat-bar-bg" id="hp-bg-${i}">
+            <div class="stat-bar-fill" id="hp-fill-${i}" style="width:${hpPct(i)}%;background:${p.color}"></div>
+            <div class="stat-val" id="hp-val-${i}">${p.hp}/${p.hpMax}</div>
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label">HOPE:</div>
+          <div class="stat-bar-bg" id="hope-bg-${i}">
+            <div class="stat-bar-fill hope-fill" id="hope-fill-${i}" style="width:${hopePct(i)}%"></div>
+            <div class="stat-val" id="hope-val-${i}">${p.hope}/${p.hopeMax}</div>
+          </div>
+        </div>
+      </div>`;
+    party.appendChild(card);
+
+    // sprite upload (master always; player if own slot)
+    const inp = document.createElement('input');
+    inp.type='file'; inp.accept='image/*'; inp.id=`sprite-upload-${i}`;
+    inp.style.display='none';
+    inp.addEventListener('change', e => handleSpriteUpload(e, i));
+    document.body.appendChild(inp);
+
+    updateCardInteractivity(i);
+    if (p.spriteImg) showSprite(i, p.spriteImg);
+  });
+}
+
+function updateCardInteractivity(i) {
+  const canEdit = canEditSlot(i);
+  const sprite  = document.getElementById(`sprite-box-${i}`);
+  const hpBg    = document.getElementById(`hp-bg-${i}`);
+  const hopeBg  = document.getElementById(`hope-bg-${i}`);
+
+  sprite.classList.toggle('can-edit', canEdit);
+  sprite.onclick = canEdit ? () => document.getElementById(`sprite-upload-${i}`).click() : null;
+  hpBg.classList.toggle('can-edit', canEdit);
+  hopeBg.classList.toggle('can-edit', canEdit);
+
+  if (canEdit) {
+    makeDraggableBar(hpBg,   i, 'hp');
+    makeDraggableBar(hopeBg, i, 'hope');
+  }
+}
+
+async function handleSpriteUpload(e, i) {
+  if (!canEditSlot(i)) return;
+  const file = e.target.files[0]; if (!file) return;
+  const b64 = await toBase64(file);
+  STATE.players[i].spriteImg = b64;
+  showSprite(i, b64);
+  pushState();
+}
+
+function showSprite(i, src) {
+  const img = document.getElementById(`sprite-img-${i}`);
+  if (img) { img.src = src; img.style.display = 'block'; }
+  const hint = document.getElementById(`sprite-hint-${i}`);
+  if (hint) hint.style.display = 'none';
+}
+
+// ── draggable bars ──
+let dragging = null;
+function makeDraggableBar(el, i, stat) {
+  // remove old listeners by cloning
+  const fresh = el.cloneNode(true);
+  el.parentNode.replaceChild(fresh, el);
+  fresh.classList.toggle('can-edit', canEditSlot(i));
+  fresh.addEventListener('mousedown', e => { if(!canEditSlot(i)) return; e.preventDefault(); dragging={el:fresh,i,stat}; applyBarDrag(e); });
+  fresh.addEventListener('touchstart', e => { if(!canEditSlot(i)) return; dragging={el:fresh,i,stat}; applyBarDrag(e.touches[0]); },{passive:true});
+  // update id references
+  fresh.id = (stat==='hp'?'hp-bg-':'hope-bg-') + i;
+}
+window.addEventListener('mousemove', e => { if(dragging) applyBarDrag(e); });
+window.addEventListener('mouseup',   () => { dragging=null; });
+window.addEventListener('touchmove', e => { if(dragging) applyBarDrag(e.touches[0]); },{passive:true});
+window.addEventListener('touchend',  () => { dragging=null; });
+
+function applyBarDrag(e) {
+  if (!dragging) return;
+  const {el, i, stat} = dragging;
+  const rect = el.getBoundingClientRect();
+  const pct  = Math.max(0, Math.min(1,(e.clientX-rect.left)/rect.width));
+  const p    = STATE.players[i];
+  const maxV = stat==='hp' ? p.hpMax : p.hopeMax;
+  if (!maxV) return;
+  const prev = stat==='hp' ? p.hp : p.hope;
+  const newV = Math.round(pct*maxV);
+  if (stat==='hp') p.hp=newV; else p.hope=newV;
+  if (stat==='hp' && newV<prev) triggerHit(i);
+  updateCard(i);
+  syncEditorInputs(i);
+  pushState();
+}
+
+function triggerHit(i) {
+  const card   = document.getElementById(`card-${i}`);
+  const sprite = document.getElementById(`sprite-box-${i}`);
+  card.classList.remove('shake-anim'); void card.offsetWidth; card.classList.add('shake-anim');
+  sprite.classList.remove('hit-anim'); void sprite.offsetWidth; sprite.classList.add('hit-anim');
+  setTimeout(() => { card.classList.remove('shake-anim'); sprite.classList.remove('hit-anim'); }, 400);
+}
+
+function updateCard(i) {
+  const p = STATE.players[i];
+  const card = document.getElementById(`card-${i}`);
+  if (!card) return;
+  card.style.setProperty('--card-color', p.color);
+  document.getElementById(`card-name-${i}`).textContent = p.name;
+  const hf = document.getElementById(`hp-fill-${i}`);
+  hf.style.width = hpPct(i)+'%'; hf.style.backgroundColor = p.color;
+  document.getElementById(`hp-val-${i}`).textContent = `${p.hp}/${p.hpMax}`;
+  document.getElementById(`hope-fill-${i}`).style.width = hopePct(i)+'%';
+  document.getElementById(`hope-val-${i}`).textContent = `${p.hope}/${p.hopeMax}`;
+  if (p.spriteImg) showSprite(i, p.spriteImg);
+}
+
+// ═══════════════════════════════════════════
+//  MASTER EDITOR
+// ═══════════════════════════════════════════
+function buildPlayerEditors() {
+  const tabRow = document.getElementById('player-tabs');
+  const editorsDiv = document.getElementById('player-editors');
+  tabRow.innerHTML = ''; editorsDiv.innerHTML = '';
+
+  STATE.players.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn'+(i===activeTab?' active':'');
+    btn.textContent = `P${i+1}`;
+    btn.onclick = () => { activeTab=i; refreshTabs(); };
+    tabRow.appendChild(btn);
+
+    const ed = document.createElement('div');
+    ed.className = 'player-editor'+(i===activeTab?' active':'');
+    ed.id = `ped-${i}`;
+    ed.innerHTML = `
+      <label>Nome<input type="text" id="ed-name-${i}" value="${p.name}" maxlength="12"></label>
+      <div class="row2">
+        <label>HP Atual<input type="number" id="ed-hp-${i}" value="${p.hp}" min="0"></label>
+        <label>HP Máx<input type="number" id="ed-hpmax-${i}" value="${p.hpMax}" min="0"></label>
+      </div>
+      <div class="row2">
+        <label>HOPE Atual<input type="number" id="ed-hope-${i}" value="${p.hope}" min="0"></label>
+        <label>HOPE Máx<input type="number" id="ed-hopemax-${i}" value="${p.hopeMax}" min="0"></label>
+      </div>
+      <label>Cor bordas + HP<input type="color" id="ed-color-${i}" value="${p.color}"></label>
+      <div class="upload-btn" onclick="document.getElementById('sprite-upload-${i}').click()">📁 SPRITE</div>
+    `;
+    editorsDiv.appendChild(ed);
+
+    const bind = (id, fn) => document.getElementById(id).addEventListener('input', fn);
+    bind(`ed-name-${i}`,    e => { STATE.players[i].name    = e.target.value.toUpperCase()||'NOME'; updateCard(i); pushState(); });
+    bind(`ed-color-${i}`,   e => { STATE.players[i].color   = e.target.value; updateCard(i); pushState(); });
+    bind(`ed-hpmax-${i}`,   e => { STATE.players[i].hpMax   = +e.target.value||0; updateCard(i); pushState(); });
+    bind(`ed-hopemax-${i}`, e => { STATE.players[i].hopeMax = +e.target.value||0; updateCard(i); pushState(); });
+    bind(`ed-hp-${i}`, e => {
+      const prev = STATE.players[i].hp;
+      STATE.players[i].hp = +e.target.value||0;
+      if (STATE.players[i].hp < prev) triggerHit(i);
+      updateCard(i); pushState();
+    });
+    bind(`ed-hope-${i}`, e => { STATE.players[i].hope = +e.target.value||0; updateCard(i); pushState(); });
+  });
+}
+
+function buildPermList() {
+  const pl = document.getElementById('perm-list');
+  pl.innerHTML = '';
+  STATE.players.forEach((_, i) => {
+    const row = document.createElement('div');
+    row.className = 'perm-row'; row.id = `perm-row-${i}`;
+    const on = STATE.permissions[i];
+    row.innerHTML = `
+      <span class="perm-label">P${i+1} pode editar card</span>
+      <button class="perm-toggle ${on?'on':''}" id="perm-btn-${i}" onclick="togglePerm(${i})">
+        ${on?'✓ SIM':'✗ NÃO'}
+      </button>`;
+    pl.appendChild(row);
+  });
+}
+
+async function togglePerm(i) {
+  STATE.permissions[i] = !STATE.permissions[i];
+  const btn = document.getElementById(`perm-btn-${i}`);
+  btn.className = 'perm-toggle'+(STATE.permissions[i]?' on':'');
+  btn.textContent = STATE.permissions[i]?'✓ SIM':'✗ NÃO';
+  await pushState();
+}
+
+function refreshTabs() {
+  document.querySelectorAll('.tab-btn').forEach((b,i)      => b.classList.toggle('active', i===activeTab));
+  document.querySelectorAll('.player-editor').forEach((e,i)=> e.classList.toggle('active', i===activeTab));
+}
+
+function syncEditorInputs(i) {
+  const p = STATE.players[i]; const g = id => document.getElementById(id);
+  if(g(`ed-hp-${i}`))      g(`ed-hp-${i}`).value      = p.hp;
+  if(g(`ed-hope-${i}`))    g(`ed-hope-${i}`).value    = p.hope;
+  if(g(`ed-hpmax-${i}`))   g(`ed-hpmax-${i}`).value   = p.hpMax;
+  if(g(`ed-hopemax-${i}`)) g(`ed-hopemax-${i}`).value = p.hopeMax;
+}
+
+// ═══════════════════════════════════════════
+//  PLAYER OWN EDITOR
+// ═══════════════════════════════════════════
+function buildPlayerOwnEditor() {
+  const content = document.getElementById('player-own-content');
+  const i = MY_SLOT;
+  const p = STATE.players[i];
+  const allowed = STATE.permissions[i];
+
+  if (!allowed) {
+    content.innerHTML = '<div class="locked-msg">⚠ O MESTRE AINDA NÃO DEU PERMISSÃO</div>';
+    return;
+  }
+
+  content.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:8px;max-width:500px">
+      <label style="font-size:7px;color:#aaa">Nome
+        <input type="text" id="own-name" value="${p.name}" maxlength="12">
+      </label>
+      <div class="row2">
+        <label style="font-size:7px;color:#aaa">HP Atual<input type="number" id="own-hp" value="${p.hp}" min="0"></label>
+        <label style="font-size:7px;color:#aaa">HP Máx<input type="number" id="own-hpmax" value="${p.hpMax}" min="0"></label>
+      </div>
+      <div class="row2">
+        <label style="font-size:7px;color:#aaa">HOPE Atual<input type="number" id="own-hope" value="${p.hope}" min="0"></label>
+        <label style="font-size:7px;color:#aaa">HOPE Máx<input type="number" id="own-hopemax" value="${p.hopeMax}" min="0"></label>
+      </div>
+      <label style="font-size:7px;color:#aaa">Cor bordas + HP
+        <input type="color" id="own-color" value="${p.color}">
+      </label>
+      <div class="upload-btn" onclick="document.getElementById('sprite-upload-${i}').click()">📁 SPRITE</div>
+    </div>
+  `;
+
+  const bind = (id, fn) => { const el=document.getElementById(id); if(el) el.addEventListener('input', fn); };
+  bind('own-name',    e => { STATE.players[i].name    = e.target.value.toUpperCase()||'NOME'; updateCard(i); pushState(); });
+  bind('own-color',   e => { STATE.players[i].color   = e.target.value; updateCard(i); pushState(); });
+  bind('own-hpmax',   e => { STATE.players[i].hpMax   = +e.target.value||0; updateCard(i); pushState(); });
+  bind('own-hopemax', e => { STATE.players[i].hopeMax = +e.target.value||0; updateCard(i); pushState(); });
+  bind('own-hp', e => {
+    const prev = STATE.players[i].hp;
+    STATE.players[i].hp = +e.target.value||0;
+    if (STATE.players[i].hp < prev) triggerHit(i);
+    updateCard(i); pushState();
+  });
+  bind('own-hope', e => { STATE.players[i].hope = +e.target.value||0; updateCard(i); pushState(); });
+}
+
+// ═══════════════════════════════════════════
+//  RENDER STATE (apply remote state to UI)
+// ═══════════════════════════════════════════
+function renderState() {
+  setTP(STATE.tp);
+  STATE.players.forEach((_, i) => updateCard(i));
+  if (STATE.battleImg) showBattleImg(STATE.battleImg);
+  if (ROLE === 'master') {
+    buildPermList();
+    syncAllEditorInputs();
+    // re-apply interactivity to cards
+    STATE.players.forEach((_, i) => updateCardInteractivity(i));
+  }
+  if (ROLE === 'player') {
+    buildPlayerOwnEditor();
+    updateCardInteractivity(MY_SLOT);
+  }
+}
+
+function syncAllEditorInputs() {
+  STATE.players.forEach((p, i) => {
+    const g = id => document.getElementById(id);
+    if (g(`ed-name-${i}`))    g(`ed-name-${i}`).value    = p.name;
+    if (g(`ed-color-${i}`))   g(`ed-color-${i}`).value   = p.color;
+    syncEditorInputs(i);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  SYNC (push / poll)
+// ═══════════════════════════════════════════
+let lastPushHash = '';
+
+async function pushState() {
+  const key = `room:${ROOM}:state`;
+  // strip large images from main state, store separately
+  const lite = JSON.parse(JSON.stringify(STATE));
+  const battleImg = lite.battleImg; delete lite.battleImg;
+  lite.players.forEach((p, i) => { const s = p.spriteImg; delete p.spriteImg; });
+
+  await sset(key, lite);
+  if (STATE.battleImg) await sset(`room:${ROOM}:battleImg`, STATE.battleImg);
+  STATE.players.forEach(async (p, i) => {
+    if (p.spriteImg) await sset(`room:${ROOM}:sprite:${i}`, p.spriteImg);
+  });
+}
+
+async function pollState() {
+  try {
+    const remote = await sget(`room:${ROOM}:state`);
+    if (!remote) return;
+
+    const hash = JSON.stringify(remote);
+    if (hash === lastPushHash) return;
+    lastPushHash = hash;
+
+    // preserve local images (not in lite state)
+    const localImgs = STATE.players.map(p => p.spriteImg);
+    const localBattle = STATE.battleImg;
+
+    STATE = remote;
+
+    // reload images
+    STATE.battleImg = await sget(`room:${ROOM}:battleImg`) || localBattle;
+    for (let i=0; i<3; i++) {
+      STATE.players[i].spriteImg = await sget(`room:${ROOM}:sprite:${i}`) || localImgs[i];
+    }
+
+    renderState();
+    document.getElementById('status-sync').textContent = '✓ sincronizado ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  } catch(e) {
+    document.getElementById('status-sync').textContent = '⚠ erro de sync';
+  }
+}
+
+function startSync() {
+  setInterval(pollState, 1500);
+  pushState();
+}
+</script>
+</body>
+</html>
